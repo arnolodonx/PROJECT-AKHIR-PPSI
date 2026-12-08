@@ -1,8 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { COPY } from "@/lib/copy";
+import {
+  createLocalSessionToken,
+  LOCAL_SESSION_COOKIE_NAME,
+  verifyLocalAdminPassword,
+} from "@/lib/local/auth";
+import { getLocalSigningSecret, isSupabaseConfigured } from "@/lib/local/config";
+import { changeReportStatusLocal } from "@/lib/local/store";
 import { canTransition, STATUS_LABELS, type ReportStatus } from "@/lib/status";
 import { createAuthServerClient, requireAdminSession } from "@/lib/supabase/auth-server";
 import { createServiceClient } from "@/lib/supabase/service";
@@ -20,6 +28,25 @@ export async function adminLoginAction(formData: FormData): Promise<AdminLoginRe
   const parsed = adminLoginSchema.safeParse({ email, password });
   if (!parsed.success) {
     return { error: COPY.adminLogin.invalidCredentials };
+  }
+
+  // Mode pembelajaran lokal (tanpa Supabase/Docker)
+  if (!isSupabaseConfigured()) {
+    if (!verifyLocalAdminPassword(parsed.data.email, parsed.data.password)) {
+      return { error: COPY.adminLogin.invalidCredentials };
+    }
+
+    const token = createLocalSessionToken(parsed.data.email.toLowerCase(), getLocalSigningSecret());
+    const cookieStore = await cookies();
+    cookieStore.set(LOCAL_SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 8 * 60 * 60,
+    });
+
+    redirect("/admin");
   }
 
   let loginSucceeded = false;
@@ -64,6 +91,12 @@ export async function adminLoginAction(formData: FormData): Promise<AdminLoginRe
 }
 
 export async function adminLogoutAction(): Promise<void> {
+  if (!isSupabaseConfigured()) {
+    const cookieStore = await cookies();
+    cookieStore.delete(LOCAL_SESSION_COOKIE_NAME);
+    redirect("/admin/masuk");
+  }
+
   const authClient = await createAuthServerClient();
   await authClient.auth.signOut();
   redirect("/admin/masuk");
@@ -99,10 +132,35 @@ export async function updateReportStatusAction(input: {
     };
   }
 
+  // Mode pembelajaran lokal
+  if (!isSupabaseConfigured()) {
+    const localResult = changeReportStatusLocal({
+      reportId: parsed.data.reportId,
+      newStatus: parsed.data.newStatus,
+      note: parsed.data.note,
+      adminId: adminSession.userId,
+    });
+
+    if (!localResult.ok) {
+      return {
+        status: "validation_error",
+        error: localResult.error,
+      };
+    }
+
+    revalidatePath("/admin");
+    revalidatePath(`/admin/laporan/${parsed.data.reportId}`);
+
+    return {
+      status: "success",
+      newStatus: parsed.data.newStatus,
+      message: `Status diubah ke ${STATUS_LABELS[parsed.data.newStatus]}`,
+    };
+  }
+
   try {
     const serviceClient = createServiceClient();
 
-    // Cek awal status saat ini agar pesan validasi jelas sebelum RPC
     const { data: currentReport, error: fetchError } = await serviceClient
       .from("reports")
       .select("id, status")

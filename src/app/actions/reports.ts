@@ -1,6 +1,13 @@
 "use server";
 
 import { COPY } from "@/lib/copy";
+import { isSupabaseConfigured } from "@/lib/local/config";
+import {
+  createReportLocal,
+  removeLocalPhotoSilently,
+  saveLocalPhoto,
+  trackReportByHashLocal,
+} from "@/lib/local/store";
 import { PhotoValidationError, processUploadedPhoto } from "@/lib/photo-server";
 import {
   createServiceClient,
@@ -101,6 +108,45 @@ export async function submitReportAction(formData: FormData): Promise<SubmitRepo
     }
   }
 
+  // Mode pembelajaran lokal (tanpa Supabase/Docker)
+  if (!isSupabaseConfigured()) {
+    let savedLocalPhoto: string | null = null;
+    try {
+      if (processedPhotoBuffer) {
+        savedLocalPhoto = saveLocalPhoto(processedPhotoBuffer);
+      }
+
+      const trackingCode = generateTrackingCode();
+      const trackingCodeHash = hashTrackingCode(trackingCode);
+
+      createReportLocal({
+        trackingCodeHash,
+        title: parsed.data.title,
+        category: parsed.data.category,
+        description: parsed.data.description,
+        kecamatan: parsed.data.kecamatan,
+        kelurahan: parsed.data.kelurahan || null,
+        addressDetail: parsed.data.address_detail,
+        incidentDate: parsed.data.incident_date || null,
+        photoPath: savedLocalPhoto,
+      });
+
+      return {
+        status: "success",
+        trackingCode,
+      };
+    } catch (error) {
+      removeLocalPhotoSilently(savedLocalPhoto);
+      console.error("[submitReportAction] Gagal menyimpan laporan lokal:", {
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
+      return {
+        status: "error",
+        formError: COPY.reportForm.serverError,
+      };
+    }
+  }
+
   let uploadedPhotoPath: string | null = null;
   let supabase;
 
@@ -165,9 +211,34 @@ export async function trackReportAction(formData: FormData): Promise<TrackReport
     };
   }
 
+  const codeHash = hashTrackingCode(parsed.data.code);
+
+  if (!isSupabaseConfigured()) {
+    try {
+      const localReport = trackReportByHashLocal(codeHash);
+      if (!localReport) {
+        return {
+          status: "not_found",
+          error: COPY.track.notFoundError,
+        };
+      }
+      return {
+        status: "found",
+        report: localReport,
+      };
+    } catch (error) {
+      console.error("[trackReportAction] Gagal melacak laporan lokal:", {
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
+      return {
+        status: "error",
+        error: COPY.track.systemError,
+      };
+    }
+  }
+
   try {
     const supabase = createServiceClient();
-    const codeHash = hashTrackingCode(parsed.data.code);
 
     const { data: reportData, error: reportError } = await supabase
       .from("reports")

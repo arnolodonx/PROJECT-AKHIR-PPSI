@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { adminLoginAction } from "@/app/actions/admin";
 import { AdminLoginForm } from "@/components/admin/AdminLoginForm";
 import { COPY } from "@/lib/copy";
+import { getLocalAdminCredentials } from "@/lib/local/auth";
+import { isSupabaseConfigured } from "@/lib/local/config";
 import { getAdminSession } from "@/lib/supabase/auth-server";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +20,9 @@ export default async function AdminLoginPage() {
   if (session) {
     redirect("/admin");
   }
+
+  const isLocalMode = !isSupabaseConfigured();
+  const localCreds = isLocalMode ? getLocalAdminCredentials() : null;
 
   return (
     <div className="flex min-h-screen flex-col bg-permukaan">
@@ -49,11 +54,22 @@ export default async function AdminLoginPage() {
             <p className="text-sm text-batu">{COPY.adminLogin.subtitle}</p>
           </div>
 
+          {localCreds ? (
+            <div className="space-y-1 rounded-[6px] border border-garis bg-permukaan p-3.5 text-sm text-aspal">
+              <p className="font-semibold">Mode pembelajaran lokal aktif</p>
+              <p className="text-batu">Gunakan akun demo untuk mencoba dashboard:</p>
+              <p className="font-mono text-xs text-aspal">
+                Email: {localCreds.email}
+                <br />
+                Kata sandi: {localCreds.password}
+              </p>
+            </div>
+          ) : null}
+
           <AdminLoginForm action={adminLoginAction} />
 
           <p className="border-t border-garis pt-4 text-sm text-batu">
-            Akses hanya untuk pengelola yang didaftarkan melalui konfigurasi sistem. Pendaftaran
-            akun mandiri tidak tersedia.
+            Akses hanya untuk pengelola yang terdaftar. Pendaftaran akun mandiri dinonaktifkan.
           </p>
         </section>
       </main>

@@ -1,6 +1,8 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { LOCAL_SESSION_COOKIE_NAME, verifyLocalSessionToken } from "../local/auth";
+import { getLocalSigningSecret, isSupabaseConfigured } from "../local/config";
 import { createServiceClient } from "./service";
 
 export interface AdminSession {
@@ -29,7 +31,7 @@ export async function createAuthServerClient() {
             cookieStore.set(name, value, options);
           }
         } catch {
-          // Dipanggil dari Server Component; middleware menyegarkan cookie sesi.
+          // Dipanggil dari Server Component; proxy menyegarkan cookie sesi.
         }
       },
     },
@@ -37,6 +39,21 @@ export async function createAuthServerClient() {
 }
 
 export async function getAdminSession(): Promise<AdminSession | null> {
+  if (!isSupabaseConfigured()) {
+    try {
+      const cookieStore = await cookies();
+      const token = cookieStore.get(LOCAL_SESSION_COOKIE_NAME)?.value;
+      const verified = verifyLocalSessionToken(token, getLocalSigningSecret());
+      if (!verified) return null;
+      return {
+        userId: verified.userId,
+        email: verified.email,
+      };
+    } catch {
+      return null;
+    }
+  }
+
   try {
     const authClient = await createAuthServerClient();
     const {

@@ -161,6 +161,7 @@ export function AdminReportDetail({ report, onUpdateStatus }: AdminReportDetailP
               width={1200}
               height={800}
               unoptimized={
+                report.photoUrl.startsWith("/api/local-photo") ||
                 report.photoUrl.startsWith("http://127.0.0.1") ||
                 report.photoUrl.startsWith("http://localhost")
               }

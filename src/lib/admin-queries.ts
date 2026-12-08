@@ -1,5 +1,7 @@
 import "server-only";
 import { REPORT_CATEGORIES, type ReportCategory } from "./constants";
+import { isSupabaseConfigured } from "./local/config";
+import { getAdminReportDetailLocal, listAdminReportsLocal } from "./local/store";
 import { REPORT_STATUSES, type ReportStatus } from "./status";
 import { createServiceClient, createSignedPhotoUrl } from "./supabase/service";
 import type { ReportRow, StatusHistoryRow } from "./supabase/types";
@@ -76,6 +78,16 @@ export async function fetchAdminReportsList(filters: AdminFilterParams): Promise
   page: number;
   totalPages: number;
 }> {
+  if (!isSupabaseConfigured()) {
+    return listAdminReportsLocal({
+      status: filters.status,
+      category: filters.category,
+      q: filters.q,
+      page: filters.page,
+      pageSize: ADMIN_PAGE_SIZE,
+    });
+  }
+
   const supabase = createServiceClient();
   const from = (filters.page - 1) * ADMIN_PAGE_SIZE;
   const to = from + ADMIN_PAGE_SIZE - 1;
@@ -132,6 +144,10 @@ export async function fetchAdminReportsList(filters: AdminFilterParams): Promise
 export async function fetchAdminReportDetail(id: string): Promise<AdminReportDetailResult | null> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) {
     return null;
+  }
+
+  if (!isSupabaseConfigured()) {
+    return getAdminReportDetailLocal(id);
   }
 
   const supabase = createServiceClient();

@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCAL_SESSION_COOKIE_NAME, verifyLocalSessionToken } from "./lib/local/auth";
+import { getLocalSigningSecret, isSupabaseConfigured } from "./lib/local/config";
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -8,15 +10,27 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  // Mode pembelajaran lokal (tanpa Supabase/Docker)
+  if (!isSupabaseConfigured()) {
+    const token = request.cookies.get(LOCAL_SESSION_COOKIE_NAME)?.value;
+    const isAdminLocal = Boolean(verifyLocalSessionToken(token, getLocalSigningSecret()));
 
-  if (!url || !anonKey) {
     if (pathname === "/admin/masuk") {
+      if (isAdminLocal) {
+        return NextResponse.redirect(new URL("/admin", request.url));
+      }
       return NextResponse.next();
     }
-    return NextResponse.redirect(new URL("/admin/masuk", request.url));
+
+    if (!isAdminLocal) {
+      return NextResponse.redirect(new URL("/admin/masuk", request.url));
+    }
+
+    return NextResponse.next();
   }
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 
   let response = NextResponse.next({
     request: {
@@ -68,8 +82,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!isAdminUser) {
-    const loginUrl = new URL("/admin/masuk", request.url);
-    return NextResponse.redirect(loginUrl);
+    return NextResponse.redirect(new URL("/admin/masuk", request.url));
   }
 
   return response;

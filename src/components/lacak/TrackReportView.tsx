@@ -177,6 +177,7 @@ export function TrackReportView({ action }: TrackReportViewProps) {
                   width={1200}
                   height={800}
                   unoptimized={
+                    result.report.photoUrl.startsWith("/api/local-photo") ||
                     result.report.photoUrl.startsWith("http://127.0.0.1") ||
                     result.report.photoUrl.startsWith("http://localhost")
                   }

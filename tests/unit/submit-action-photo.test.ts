@@ -7,6 +7,12 @@ const mockRpc = vi.fn();
 const mockUpload = vi.fn();
 const mockRemove = vi.fn();
 
+vi.mock("@/lib/local/config", () => ({
+  isSupabaseConfigured: () => true,
+  getLocalDataDir: () => "",
+  getLocalSigningSecret: () => "test-secret-00000000000000000000",
+}));
+
 vi.mock("@/lib/supabase/service", () => ({
   REPORT_PHOTOS_BUCKET: "report-photos",
   SIGNED_URL_TTL_SECONDS: 600,
