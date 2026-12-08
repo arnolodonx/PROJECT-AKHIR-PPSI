@@ -1,0 +1,9 @@
+.next/
+node_modules/
+coverage/
+playwright-report/
+test-results/
+.kilo/
+PRD-LaporKota.md
+docs/DEMO_CODES.md
+package-lock.json
